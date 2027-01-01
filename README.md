@@ -7,8 +7,9 @@ of the production app. The runnable upload app, CLI, tiled inference, and
 evaluation scripts live in the separate
 [remote-sensing-segmentation](https://github.com/ZJoker10/remote-sensing-segmentation)
 repository. Results in the two repos come from different models, codebases,
-and metric aggregations; **do not compare this repo's 0.8083 figure with that
-repo's 0.8841 as one model or one benchmark**.
+and metric aggregations; **do not compare this repo's numbers with that repo's
+0.8841 as one model or one benchmark** (this repo's earlier full-run table has
+been withdrawn: no committed artifact reproduces it).
 
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)]()
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-red.svg)]()
@@ -88,61 +89,27 @@ Binary Mask (256×256) — per-pixel "building" vs "not building"
 
 ## Results
 
-> **Evidence status (read before quoting these numbers).** The table below has
-> **not** been independently reproduced from this checkout. No trained
-> checkpoint, `training_history.json`, `training_results.json`, WHU dataset, or
-> encoder/SAM weights are committed to this repository, and no committed
-> artifact contains the 0.8083 test result. The metrics are retained as the
-> results reported by the author's prior training runs; they are **reported
-> claims, not verified measurements in this checkout**.
+> **Evidence status.** The committed notebook outputs come from a small quick
+> run (`NUM_EPOCHS = 3`, `TRAIN_SUBSET_FRAC = 0.05`, `FREEZE_ENCODER = False`,
+> `USE_SAM_PSEUDO = False`, `IMG_SIZE = 256`, `BATCH_SIZE = 8`, `SATMAE_CKPT`
+> set to a local Windows path). Its saved outputs report `Best Val IoU: 0.5628`
+> and, on a **16-image test subset** sampled from the 2,416 test tiles,
+> `Test IoU: 0.5603 ± 0.2900` and `Test F1: 0.4818 ± 0.3388`.
+>
+> No trained checkpoint, full training history, WHU dataset, or encoder/SAM
+> weights are committed, and no committed artifact reproduces the earlier
+> 30-epoch / full-train comparison table. That table has been **withdrawn** and
+> its numbers are not quoted here. The committed figures and PDF are retained
+> as history only; they do not establish a full-run score.
+>
+> **Split/aggregation for the committed quick run:** the notebook's
+> `compute_iou` / `compute_f1` threshold raw logits at `0.0` (sigmoid 0.5) and
+> compute IoU and F1 **per image**, then report mean ± standard deviation
+> across the evaluated test images (not a global pixel-pooled IoU; empty/empty
+> tiles count as IoU = 1.0).
 
-| Metric | Frozen Encoder | Unfrozen Encoder (30 epochs) |
-|--------|---------------|----------------------------|
-| **Best Val IoU** | 0.5590 | **0.8126** |
-| **Test IoU** | 0.5590 ± 0.3141 | **0.8083 ± 0.1412** |
-| **Test F1** | 0.4128 ± 0.3180 | **0.7961 ± 0.1307** |
-| **Epochs** | 3 | **30** |
-| **Training Data** | 10% (~474 images) | **100% (4,736 images)** |
-
-**Reported configuration for the 0.8083 WHU test IoU row** (from the prior
-run documented here; not reproducible from committed artifacts alone):
-
-- **Dataset/task:** WHU Building Dataset, binary building segmentation; train
-  split 4,736 images, validation split 1,036, held-out test split 2,416 images
-  (256×256 tiles, as listed under [Dataset](#dataset)).
-- **Model/checkpoint config:** SatMAE++ ViT-L encoder + SwinUNet decoder,
-  `satmae_pp.pth` satellite checkpoint supplied (`SATMAE_CKPT`), `FREEZE_ENCODER
-  = False` (full encoder + decoder fine-tune), `IMG_SIZE = 256`, `BATCH_SIZE =
-  8`, `USE_SAM_PSEUDO = False` (no SAM pseudo-labels), combo BCE + Dice loss,
-  backbone LR `3e-5`, decoder LR `3e-4`, `NUM_EPOCHS = 30`,
-  `TRAIN_SUBSET_FRAC = 1.0` (full 4,736-image train split and full validation
-  split).
-- **Split/aggregation:** the notebook's `compute_iou` / `compute_f1` threshold
-  raw logits at `0.0` (sigmoid 0.5) and compute IoU and F1 **per image**, then
-  report mean ± standard deviation across evaluated test images (not a global
-  pixel-pooled IoU). There is no committed log showing which test-set slice or
-  final aggregation produced `0.8083 ± 0.1412`; the notebook's `evaluate()` cell
-  as committed subsamples the test loader to 16 images, so full 2,416-tile
-  evaluation is unverified here.
-
-What **is** present in the committed notebook outputs is a different, smaller
-quick run (notebook Cell 15 as committed): `NUM_EPOCHS = 3`,
-`TRAIN_SUBSET_FRAC = 0.05` (5% of train/val), `FREEZE_ENCODER = False`,
-`USE_SAM_PSEUDO = False`, `IMG_SIZE = 256`, `BATCH_SIZE = 8`, with `SATMAE_CKPT`
-set to a local Windows path. Its saved outputs report `Best Val IoU: 0.5628`
-and a **16-image test subset** (sampled from 2,416) with `Test IoU: 0.5603 ±
-0.2900`, `Test F1: 0.4818 ± 0.3388`. The committed figures and PDF are kept as
-history; they do not establish the table's 30-epoch numbers.
-
-> **Which settings produced the table:** the reported 30-epoch row used
-> `NUM_EPOCHS = 30` and `TRAIN_SUBSET_FRAC = 1.0` (the full 4,736-image training
-> split). The configuration table further down lists the notebook's committed
-> **quick-start defaults** (3 epochs on 5% of the data), which are not the
-> settings behind the table.
-
-Unfrozen training with 30 epochs is reported to yield **+0.25 IoU gain** (44%
-relative improvement) with **halved standard deviation**; treat this comparison
-as an author-reported claim pending a full committed evaluation run.
+The configuration table further down lists the notebook's committed
+**quick-start defaults** (3 epochs on 5% of the data).
 
 ![Predictions on held-out WHU tiles — input, ground truth and predicted mask](docs/predictions.png)
 
@@ -163,7 +130,7 @@ architecture, training budget and aggregation.
 
 | Aspect | `satellite-building-segmentation` (this repo) | `remote-sensing-segmentation` |
 |---|---|---|
-| Headline | Reported **0.8083 ± 0.1412 test IoU / 0.7961 ± 0.1307 F1** (SatMAE++ ViT-L + SwinUNet, 30 epochs, full train). No committed artifact contains this score. Committed notebook outputs are a 3-epoch / 5%-data quick run: **0.5603 ± 0.2900 IoU on 16 test images** | **0.8841 test IoU / 0.9385 F1** (phase 1 ResNet34 U-Net, `tools/eval_whu_test.py`) |
+| Headline | No verified full-run score is quoted: the earlier full-train table has no committed log or artifact and is withdrawn. Committed notebook outputs are a 3-epoch / 5%-data quick run: **0.5603 ± 0.2900 IoU on 16 test images** | **0.8841 test IoU / 0.9385 F1** (phase 1 ResNet34 U-Net, `tools/eval_whu_test.py`) |
 | WHU splits | 4,736 train / 1,036 val / 2,416 test | 4,736 train / 1,036 val / 2,416 test |
 | Input resolution | resized to 256×256 (bilinear image, nearest mask) | 512×512 (native tiles) |
 | Threshold | logit > 0.0 (sigmoid 0.5) | sigmoid 0.5 |
@@ -171,8 +138,8 @@ architecture, training budget and aggregation.
 | Test coverage | committed code evaluates a `random.Random(42)` **16-image subset** (cells 32–33); no committed log shows a full 2,416-tile run | all 2,416 tiles |
 | Reproducibility | needs authorized WHU data + SatMAE++ weights + rerun (assets not committed) | needs authorized WHU data + phase 1 checkpoint (assets gitignored) |
 
-**Decision: keep both repos, do not merge, do not present 0.8083 vs 0.8841 as a
-head-to-head.** This repo is a preserved notebook experiment and the other repo
+**Decision: keep both repos, do not merge, do not present the two repos'
+scores as a head-to-head.** This repo is a preserved notebook experiment and the other repo
 is the production app/CLI with protocol scripts. A fair ablation (ResNet34
 U-Net vs SatMAE++/Swin at identical resolution and aggregation) requires
 retraining both on authorized data and committing the scripts/logs, which is
