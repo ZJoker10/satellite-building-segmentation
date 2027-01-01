@@ -2,6 +2,15 @@
 
 Building footprint extraction from aerial/satellite imagery using a hybrid **SatMAE++ (ViT-L) encoder** and **SwinUNet decoder**, augmented with **SAM pseudo-labels** and optional **GNN topology refinement**.
 
+This notebook is a preserved companion experiment, not a second implementation
+of the production app. The runnable upload app, CLI, tiled inference, and
+evaluation scripts live in the separate
+[remote-sensing-segmentation](https://github.com/ZJoker10/remote-sensing-segmentation)
+repository. Results in the two repos come from different models, codebases,
+and metric aggregations; **do not compare this repo's numbers with that repo's
+0.8841 as one model or one benchmark** (this repo's earlier full-run table has
+been withdrawn: no committed artifact reproduces it).
+
 [![Python](https://img.shields.io/badge/python-3.10+-blue.svg)]()
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-red.svg)]()
 [![Dataset](https://img.shields.io/badge/dataset-WHU_Building-green.svg)]()
@@ -80,21 +89,27 @@ Binary Mask (256×256) — per-pixel "building" vs "not building"
 
 ## Results
 
-| Metric | Frozen Encoder | Unfrozen Encoder (30 epochs) |
-|--------|---------------|----------------------------|
-| **Best Val IoU** | 0.5590 | **0.8126** |
-| **Test IoU** | 0.5590 ± 0.3141 | **0.8083 ± 0.1412** |
-| **Test F1** | 0.4128 ± 0.3180 | **0.7961 ± 0.1307** |
-| **Epochs** | 3 | **30** |
-| **Training Data** | 10% (~474 images) | **100% (4,736 images)** |
+> **Evidence status.** The committed notebook outputs come from a small quick
+> run (`NUM_EPOCHS = 3`, `TRAIN_SUBSET_FRAC = 0.05`, `FREEZE_ENCODER = False`,
+> `USE_SAM_PSEUDO = False`, `IMG_SIZE = 256`, `BATCH_SIZE = 8`, `SATMAE_CKPT`
+> set to a local Windows path). Its saved outputs report `Best Val IoU: 0.5628`
+> and, on a **16-image test subset** sampled from the 2,416 test tiles,
+> `Test IoU: 0.5603 ± 0.2900` and `Test F1: 0.4818 ± 0.3388`.
+>
+> No trained checkpoint, full training history, WHU dataset, or encoder/SAM
+> weights are committed, and no committed artifact reproduces the earlier
+> 30-epoch / full-train comparison table. That table has been **withdrawn** and
+> its numbers are not quoted here. The committed figures and PDF are retained
+> as history only; they do not establish a full-run score.
+>
+> **Split/aggregation for the committed quick run:** the notebook's
+> `compute_iou` / `compute_f1` threshold raw logits at `0.0` (sigmoid 0.5) and
+> compute IoU and F1 **per image**, then report mean ± standard deviation
+> across the evaluated test images (not a global pixel-pooled IoU; empty/empty
+> tiles count as IoU = 1.0).
 
-> **Which settings produced these numbers:** `NUM_EPOCHS = 30` and
-> `TRAIN_SUBSET_FRAC = 1.0` (the full 4 736-image training split). The
-> configuration table further down lists **quick-start defaults** — 5 epochs on
-> 15 % of the data — which are what the notebook ships with so a first run
-> finishes in minutes. They are not the settings behind the table above.
-
-Unfrozen training with 30 epochs yields **+0.25 IoU gain** (44% relative improvement) with **halved standard deviation** — indicating more consistent performance across diverse building scenes.
+The configuration table further down lists the notebook's committed
+**quick-start defaults** (3 epochs on 5% of the data).
 
 ![Predictions on held-out WHU tiles — input, ground truth and predicted mask](docs/predictions.png)
 
@@ -104,6 +119,31 @@ Unfrozen training with 30 epochs yields **+0.25 IoU gain** (44% relative improve
 </p>
 
 ---
+
+## Protocol comparison with `remote-sensing-segmentation`
+
+The two repositories are kept separate and their WHU scores are **not
+comparable**. An ablation table is not published because it cannot be computed
+from the committed artifacts: neither repo contains the WHU dataset, trained
+checkpoints, or encoder weights, and the protocols differ in resolution,
+architecture, training budget and aggregation.
+
+| Aspect | `satellite-building-segmentation` (this repo) | `remote-sensing-segmentation` |
+|---|---|---|
+| Headline | No verified full-run score is quoted: the earlier full-train table has no committed log or artifact and is withdrawn. Committed notebook outputs are a 3-epoch / 5%-data quick run: **0.5603 ± 0.2900 IoU on 16 test images** | **0.8841 test IoU / 0.9385 F1** (phase 1 ResNet34 U-Net, `tools/eval_whu_test.py`) |
+| WHU splits | 4,736 train / 1,036 val / 2,416 test | 4,736 train / 1,036 val / 2,416 test |
+| Input resolution | resized to 256×256 (bilinear image, nearest mask) | 512×512 (native tiles) |
+| Threshold | logit > 0.0 (sigmoid 0.5) | sigmoid 0.5 |
+| Aggregation | **per-image IoU**, then mean ± std; empty/empty tiles count as IoU = 1.0 (`union == 0 → 1`) | **global pixel TP/FP/FN** pooled over all 2,416 test tiles (`SegmentationMetrics`) |
+| Test coverage | committed code evaluates a `random.Random(42)` **16-image subset** (cells 32–33); no committed log shows a full 2,416-tile run | all 2,416 tiles |
+| Reproducibility | needs authorized WHU data + SatMAE++ weights + rerun (assets not committed) | needs authorized WHU data + phase 1 checkpoint (assets gitignored) |
+
+**Decision: keep both repos, do not merge, do not present the two repos'
+scores as a head-to-head.** This repo is a preserved notebook experiment and the other repo
+is the production app/CLI with protocol scripts. A fair ablation (ResNet34
+U-Net vs SatMAE++/Swin at identical resolution and aggregation) requires
+retraining both on authorized data and committing the scripts/logs, which is
+not possible from the current checkouts.
 
 ## Dataset
 
@@ -180,16 +220,28 @@ pip install torch-geometric scipy     # optional: for GNN refinement
 
 ### 3. Configure Paths
 
-In **Cell 15** of the notebook, set:
+In **Cell 15** of the notebook, set authorized local paths. The committed cell
+currently has `NUM_EPOCHS = 3`, `TRAIN_SUBSET_FRAC = 0.05`, and `SATMAE_CKPT`
+pointing at a local Windows path; update them for your run:
 
 ```python
-DATA_ROOT = "WHU"                                   # or absolute path
-SAM_CKPT = "sam_vit_h.pth"                         # or None to skip SAM
-SATMAE_CKPT = "satmae_pp.pth"                      # or None to use timm weights
+DATA_ROOT = "WHU"                                   # or your authorized local WHU path
+SAM_CKPT = None                                     # or authorized sam_vit_h.pth path
+SATMAE_CKPT = "satmae_pp.pth"                       # authorized SatMAE++ path, or None for timm weights
 FREEZE_ENCODER = False                              # False = full fine-tune
-NUM_EPOCHS = 5
-TRAIN_SUBSET_FRAC = 0.15                           # fraction of training data
+NUM_EPOCHS = 30                                     # reported run used 30
+TRAIN_SUBSET_FRAC = 1.0                             # reported run used full train split
 ```
+
+**Assets and restrictions:** the WHU Building Dataset and SatMAE++ (as well as
+SAM) weights are **not** committed here and are not redistributed by this
+repository. Obtain them under their own terms (WHU is research-use; check the
+upstream terms before any other use) and do not commit or share weights or
+dataset files. The code license below (MIT) does not grant rights to those
+assets. The notebook's saved outputs came from the quick 3-epoch/5% run with a
+16-image test subset (see [Results](#results)); that checkpoint is not
+committed, so no inference can be run from this checkout without authorized
+assets.
 
 ### 4. Run
 
@@ -212,22 +264,23 @@ Then **Restart & Run All** (Runtime → Run all).
 
 ---
 
-## Configuration — quick-start defaults
+## Configuration — notebook quick-start defaults (Cell 15 as committed)
 
-Key parameters in **Cell 15**. These defaults are tuned for a first run that
-finishes quickly; the [Results](#results) table used `NUM_EPOCHS = 30` and
-`TRAIN_SUBSET_FRAC = 1.0`.
+These are the values currently saved in **Cell 15** of the notebook (a quick
+run that finishes in minutes). The [Results](#results) table's reported row
+used `NUM_EPOCHS = 30` and `TRAIN_SUBSET_FRAC = 1.0`.
 
-| Parameter | Default | Description |
-|-----------|---------|-------------|
+| Parameter | Committed value | Description |
+|-----------|-----------------|-------------|
 | `DATA_ROOT` | `"WHU"` | Path to WHU dataset (relative or absolute) |
 | `IMG_SIZE` | `256` | Input/output image size |
 | `BATCH_SIZE` | `8` | Batch size (adjust based on GPU memory) |
-| `NUM_EPOCHS` | `5` | Number of training epochs (30 for the results table) |
+| `NUM_EPOCHS` | `3` | Number of training epochs (reported table row used 30) |
 | `FREEZE_ENCODER` | `False` | Freeze SatMAE++ backbone parameters |
-| `TRAIN_SUBSET_FRAC` | `0.15` | Fraction of training data (1.0 for the results table) |
-| `SAM_CKPT` | `"sam_vit_h.pth"` | Path to SAM checkpoint (or `None`) |
-| `SATMAE_CKPT` | `None` | Path to SatMAE++ checkpoint (or `None` for timm weights) |
+| `TRAIN_SUBSET_FRAC` | `0.05` | Fraction of training/validation data (reported table row used 1.0) |
+| `SAM_CKPT` | `None` | Path to SAM checkpoint (or `None`) |
+| `SATMAE_CKPT` | local Windows path | Change to an authorized local SatMAE++ checkpoint (or `None` for timm weights) |
+| `USE_SAM_PSEUDO` | `False` | Enable SAM pseudo-labels |
 | `BACKBONE_LR` | `3e-5` | Learning rate for backbone |
 | `DECODER_LR` | `3e-4` | Learning rate for decoder |
 
@@ -282,14 +335,14 @@ Metrics tracked: IoU (Intersection over Union) and F1 (Dice coefficient).
 ├── requirements.txt                          # Python dependencies
 ├── docs/                                     # Architecture, predictions, curves
 │
-├── best_satmae_swinunet.pth                  # Trained model checkpoint
-├── training_history.json                     # Per-epoch metrics
-├── training_results.json                     # Final test results
+├── best_satmae_swinunet.pth                  # Generated by a run; NOT committed
+├── training_history.json                     # Generated by a run; NOT committed
+├── training_results.json                     # Generated by a run; NOT committed
 │
-├── sam_vit_h.pth                             # SAM checkpoint (download separately)
-├── satmae_pp.pth                             # SatMAE++ checkpoint (optional)
+├── sam_vit_h.pth                             # SAM checkpoint (download separately; not committed)
+├── satmae_pp.pth                             # SatMAE++ checkpoint (optional; not committed)
 │
-├── WHU/                                      # Dataset (download separately)
+├── WHU/                                      # Dataset (download separately; not committed)
 │   ├── train/{image/, label/}
 │   ├── val/{image/, label/}
 │   └── test/{image/, label/}
