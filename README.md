@@ -153,6 +153,31 @@ as an author-reported claim pending a full committed evaluation run.
 
 ---
 
+## Protocol comparison with `remote-sensing-segmentation`
+
+The two repositories are kept separate and their WHU scores are **not
+comparable**. An ablation table is not published because it cannot be computed
+from the committed artifacts: neither repo contains the WHU dataset, trained
+checkpoints, or encoder weights, and the protocols differ in resolution,
+architecture, training budget and aggregation.
+
+| Aspect | `satellite-building-segmentation` (this repo) | `remote-sensing-segmentation` |
+|---|---|---|
+| Headline | Reported **0.8083 ± 0.1412 test IoU / 0.7961 ± 0.1307 F1** (SatMAE++ ViT-L + SwinUNet, 30 epochs, full train). No committed artifact contains this score. Committed notebook outputs are a 3-epoch / 5%-data quick run: **0.5603 ± 0.2900 IoU on 16 test images** | **0.8841 test IoU / 0.9385 F1** (phase 1 ResNet34 U-Net, `tools/eval_whu_test.py`) |
+| WHU splits | 4,736 train / 1,036 val / 2,416 test | 4,736 train / 1,036 val / 2,416 test |
+| Input resolution | resized to 256×256 (bilinear image, nearest mask) | 512×512 (native tiles) |
+| Threshold | logit > 0.0 (sigmoid 0.5) | sigmoid 0.5 |
+| Aggregation | **per-image IoU**, then mean ± std; empty/empty tiles count as IoU = 1.0 (`union == 0 → 1`) | **global pixel TP/FP/FN** pooled over all 2,416 test tiles (`SegmentationMetrics`) |
+| Test coverage | committed code evaluates a `random.Random(42)` **16-image subset** (cells 32–33); no committed log shows a full 2,416-tile run | all 2,416 tiles |
+| Reproducibility | needs authorized WHU data + SatMAE++ weights + rerun (assets not committed) | needs authorized WHU data + phase 1 checkpoint (assets gitignored) |
+
+**Decision: keep both repos, do not merge, do not present 0.8083 vs 0.8841 as a
+head-to-head.** This repo is a preserved notebook experiment and the other repo
+is the production app/CLI with protocol scripts. A fair ablation (ResNet34
+U-Net vs SatMAE++/Swin at identical resolution and aggregation) requires
+retraining both on authorized data and committing the scripts/logs, which is
+not possible from the current checkouts.
+
 ## Dataset
 
 ### WHU Building Dataset
